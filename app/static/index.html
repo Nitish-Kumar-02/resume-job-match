@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ResumeMatch AI — Resume + Job Match</title>
+<style>
+:root{--bg:#0f1222;--card:#1a1e36;--card2:#222747;--text:#eef0ff;--muted:#9aa3c7;--acc:#6c5cff;--acc2:#00c2a8;--bad:#ff5c7a;--warn:#ffb84d;--line:#2c3260}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:radial-gradient(1000px 500px at 80% -10%,#2a2370,var(--bg));color:var(--text)}
+.wrap{max-width:1180px;margin:0 auto;padding:20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:26px;margin:6px 0}.sub{color:var(--muted);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+input,textarea,select{width:100%;background:#12152b;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px;margin:6px 0;font:inherit}
+textarea{min-height:120px}button{background:linear-gradient(135deg,var(--acc),#8a5cff);color:#fff;border:0;border-radius:10px;padding:11px 18px;font-weight:600;cursor:pointer}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.small{padding:6px 10px;font-size:13px}
+.chip{display:inline-block;padding:4px 10px;border-radius:999px;margin:3px;font-size:13px;background:#26305e}
+.chip.ok{background:rgba(0,194,168,.18);color:#5eead4}.chip.miss{background:rgba(255,92,122,.15);color:#fda4af}
+.bar{height:10px;background:#12152b;border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),var(--acc2))}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center}.muted{color:var(--muted);font-size:14px}
+.ring{width:130px;height:130px;border-radius:50%;display:grid;place-items:center;margin:auto;font-size:32px;font-weight:800}
+.kanban{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.col{background:#141833;border:1px solid var(--line);border-radius:12px;padding:10px;min-height:120px}
+.col h4{margin:4px 0 10px;text-transform:capitalize;font-size:14px;color:var(--muted)}
+.kcard{background:var(--card2);border-radius:10px;padding:10px;margin:8px 0;font-size:14px}
+.stat{font-size:30px;font-weight:800}.hidden{display:none}
+a{color:#a5b4fc} .err{color:var(--bad)} ul{margin:8px 0;padding-left:20px}
+@media(max-width:640px){.wrap{padding:12px}h1{font-size:22px}}
+</style></head><body><div class="wrap">
+<header><div><h1>🎯 ResumeMatch AI</h1><p class="sub">ATS score · job match · skill-gap roadmap · application tracker</p></div>
+<div><span id="who" class="muted"></span> <button class="ghost small hidden" id="logout">Logout</button></div></header>
+
+<section class="card" id="authCard"><h2>Sign in</h2>
+<p class="muted">Demo account is prefilled — just click Sign in to explore with sample data.</p>
+<input id="email" value="demo@demo"><input id="password" type="password" value="demo1234">
+<div class="row"><button id="login">Sign in</button><button class="ghost" id="register">Create account</button></div>
+<p class="err" id="authErr"></p></section>
+
+<main id="app" class="hidden">
+<section class="grid" id="stats"></section>
+
+<section class="card"><h2>1 · Your resume</h2>
+<div class="grid"><div><label class="muted">Upload PDF / DOCX / TXT</label>
+<input type="file" id="file" accept=".pdf,.docx,.txt"><button id="upload">Upload &amp; analyze</button></div>
+<div><label class="muted">…or paste resume text</label>
+<textarea id="resumeText" placeholder="Paste your resume here"></textarea><button id="paste">Analyze pasted resume</button></div></div>
+<div id="resumeOut"></div></section>
+
+<section class="card"><h2>2 · Add a job</h2>
+<div class="grid"><input id="jobTitle" placeholder="Job title"><input id="jobCompany" placeholder="Company"></div>
+<textarea id="jobDesc" placeholder="Paste the job description here"></textarea>
+<button id="addJob">Add job</button><div id="jobsOut"></div></section>
+
+<section class="card"><h2>3 · Match</h2>
+<div class="grid"><select id="selResume"></select><select id="selJob"></select></div>
+<button id="matchBtn">Run match analysis</button><div id="matchOut"></div></section>
+
+<section class="card"><h2>Skill-gap roadmap</h2><p class="muted">Skills most often missing across your analyzed jobs — learn these first.</p>
+<div id="roadmap"></div></section>
+
+<section class="card"><h2>Application tracker</h2>
+<div class="grid"><input id="appTitle" placeholder="Role"><input id="appCompany" placeholder="Company">
+<button id="addApp">Add application</button></div>
+<div class="kanban" id="kanban"></div></section>
+</main>
+<p class="muted">Local NLP (TF-IDF + skill taxonomy) — no data leaves this server. Demo data is simulated.</p>
+</div>
+<script>
+let token=localStorage.getItem('rm_token')||'';
+const $=id=>document.getElementById(id);
+async function api(path,opts={}){const r=await fetch(path,{...opts,headers:{'Content-Type':'application/json',Authorization:'Bearer '+token,...(opts.headers||{})}});
+ if(!r.ok){let d=await r.json().catch(()=>({}));throw new Error(d.detail||r.status)} return r.json()}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function auth(path){try{const d=await api(path,{method:'POST',body:JSON.stringify({email:$('email').value,password:$('password').value})});
+ token=d.token;localStorage.setItem('rm_token',token);show(d.email)}catch(e){$('authErr').textContent=e.message}}
+$('login').onclick=()=>auth('/v1/auth/login');$('register').onclick=()=>auth('/v1/auth/register');
+$('logout').onclick=()=>{token='';localStorage.removeItem('rm_token');location.reload()};
+function show(email){$('authCard').classList.add('hidden');$('app').classList.remove('hidden');$('logout').classList.remove('hidden');$('who').textContent=email;refresh()}
+let resumes=[],jobs=[],apps=[];
+async function refresh(){const s=await api('/v1/stats');resumes=await api('/v1/resumes');jobs=await api('/v1/jobs');apps=await api('/v1/applications');
+ $('stats').innerHTML=[['Resumes',s.total_resumes],['Jobs',s.total_jobs],['Applications',s.total_applications],['Avg match',s.avg_match_score==null?'—':s.avg_match_score+'%']]
+ .map(([k,v])=>`<div class="card"><div class="stat">${v}</div><div class="muted">${k}</div></div>`).join('');
+ $('selResume').innerHTML=resumes.map(r=>`<option value="${r.id}">${esc(r.filename)} · ATS ${r.ats.score}</option>`).join('');
+ $('selJob').innerHTML=jobs.map(j=>`<option value="${j.id}">${esc(j.title)} @ ${esc(j.company)}</option>`).join('');
+ if(resumes.length)renderResume(resumes[0]);
+ $('jobsOut').innerHTML=jobs.map(j=>`<p><b>${esc(j.title)}</b> <span class="muted">@ ${esc(j.company)} · ${esc(j.seniority)}</span><br>${j.skills.slice(0,12).map(s=>`<span class="chip">${esc(s)}</span>`).join('')}</p>`).join('');
+ const max=Math.max(1,...s.top_missing_skills.map(x=>x.count));
+ $('roadmap').innerHTML=s.top_missing_skills.length?s.top_missing_skills.map(x=>`<div class="row"><span>${esc(x.skill)}</span><span class="muted">${x.count} job(s)</span></div><div class="bar"><i style="width:${100*x.count/max}%"></i></div>`).join(''):'<p class="muted">Run a match to build your roadmap.</p>';
+ renderKanban();}
+function renderResume(r){const a=r.ats;$('resumeOut').innerHTML=`<div class="grid"><div><div class="ring" style="background:conic-gradient(var(--acc2) ${a.score*3.6}deg,#12152b 0)"><span style="background:var(--card);width:104px;height:104px;border-radius:50%;display:grid;place-items:center">${a.score}</span></div><p class="muted" style="text-align:center">ATS score · ${esc(r.name||'')} · ${r.word_count} words</p></div>
+<div>${Object.entries(a.breakdown).map(([k,v])=>`<div class="row"><span>${k.replaceAll('_',' ')}</span><b>${v}</b></div><div class="bar"><i style="width:${v}%"></i></div>`).join('')}
+<p>${r.skills.map(s=>`<span class="chip ok">${esc(s)}</span>`).join('')}</p>
+${a.tips.length?'<b>Improve:</b><ul>'+a.tips.map(t=>`<li>${esc(t)}</li>`).join('')+'</ul>':''}</div></div>`}
+$('upload').onclick=async()=>{const f=$('file').files[0];if(!f)return alert('Choose a file');
+ const fd=new FormData();fd.append('file',f);
+ const r=await fetch('/v1/resumes/upload',{method:'POST',headers:{Authorization:'Bearer '+token},body:fd});
+ if(!r.ok)return alert((await r.json()).detail);renderResume(await r.json());refresh()};
+$('paste').onclick=async()=>{const r=await api('/v1/resumes/text',{method:'POST',body:JSON.stringify({text:$('resumeText').value})});renderResume(r);refresh()};
+$('addJob').onclick=async()=>{await api('/v1/jobs',{method:'POST',body:JSON.stringify({title:$('jobTitle').value,company:$('jobCompany').value,description:$('jobDesc').value})});refresh()};
+$('matchBtn').onclick=async()=>{const m=await api('/v1/match',{method:'POST',body:JSON.stringify({resume_id:+$('selResume').value,job_id:+$('selJob').value})});
+ $('matchOut').innerHTML=`<div class="grid"><div><div class="ring" style="background:conic-gradient(var(--acc) ${m.score*3.6}deg,#12152b 0)"><span style="background:var(--card);width:104px;height:104px;border-radius:50%;display:grid;place-items:center">${m.score}%</span></div>
+ <p class="muted" style="text-align:center">${esc(m.job_title)} @ ${esc(m.company)}</p>
+ ${Object.entries(m.components).map(([k,v])=>`<div class="row"><span>${k.replaceAll('_',' ')}</span><b>${v}%</b></div><div class="bar"><i style="width:${v}%"></i></div>`).join('')}</div>
+ <div><b>Matched skills</b><p>${m.matched_skills.map(s=>`<span class="chip ok">✓ ${esc(s)}</span>`).join('')||'—'}</p>
+ <b>Missing skills</b><p>${m.missing_skills.map(x=>`<span class="chip miss">${esc(x.skill)}</span>`).join('')||'None 🎉'}</p>
+ <b>Keyword gaps</b><p class="muted">${m.keyword_gaps.map(esc).join(', ')}</p>
+ <b>Suggestions</b><ul>${m.suggestions.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>
+ <b>Tailored summary</b><p class="muted">${esc(m.tailored_summary)}</p>
+ <button class="small" onclick="track(${m.job_id},'${esc(m.job_title).replaceAll("'","")}','${esc(m.company).replaceAll("'","")}',${m.score})">Track this application</button></div></div>`;refresh()};
+async function track(job_id,title,company,score){await api('/v1/applications',{method:'POST',body:JSON.stringify({title,company,status:'saved',job_id,match_score:score})});refresh()}
+const STATUSES=['saved','applied','screening','interview','offer','rejected'];
+function renderKanban(){$('kanban').innerHTML=STATUSES.map(st=>`<div class="col"><h4>${st} (${apps.filter(a=>a.status===st).length})</h4>${
+ apps.filter(a=>a.status===st).map(a=>`<div class="kcard"><b>${esc(a.title)}</b><br><span class="muted">${esc(a.company)}${a.match_score!=null?' · '+a.match_score+'% match':''}</span><br>
+ <button class="small ghost" onclick="move(${a.id},-1)">‹</button> <button class="small ghost" onclick="move(${a.id},1)">›</button>
+ <button class="small ghost" onclick="del(${a.id})">✕</button></div>`).join('')}</div>`).join('')}
+async function move(id,d){const a=apps.find(x=>x.id===id);const i=Math.min(5,Math.max(0,STATUSES.indexOf(a.status)+d));
+ await api('/v1/applications/'+id,{method:'PATCH',body:JSON.stringify({status:STATUSES[i]})});refresh()}
+async function del(id){await api('/v1/applications/'+id,{method:'DELETE'});refresh()}
+$('addApp').onclick=async()=>{await api('/v1/applications',{method:'POST',body:JSON.stringify({title:$('appTitle').value,company:$('appCompany').value})});refresh()};
+if(token)show('signed in');
+</script></body></html>
